@@ -17,6 +17,41 @@ const mp3Option = document.getElementById('mp3Option');
 
 let currentUrl = "";
 
+// Theme Toggle
+const themeBtn = document.querySelector('.theme-toggle');
+if (themeBtn) {
+  themeBtn.addEventListener('click', () => {
+    document.body.classList.toggle('dark');
+    const icon = themeBtn.querySelector('i');
+    if (document.body.classList.contains('dark')) {
+      icon.classList.remove('fa-moon');
+      icon.classList.add('fa-sun');
+    } else {
+      icon.classList.remove('fa-sun');
+      icon.classList.add('fa-moon');
+    }
+  });
+}
+
+// Platform Tabs (Visual Only for now)
+const pTabs = document.querySelectorAll('.p-tab');
+pTabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    pTabs.forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+  });
+});
+
+// Anchor Smooth Scroll
+document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+  anchor.addEventListener('click', function (e) {
+    e.preventDefault();
+    document.querySelector(this.getAttribute('href')).scrollIntoView({
+      behavior: 'smooth'
+    });
+  });
+});
+
 // Enter Key
 ytUrl.addEventListener('keypress', (e) => {
   if (e.key === 'Enter') fetchInfo();
@@ -45,7 +80,10 @@ async function fetchInfo() {
       body: JSON.stringify({ url })
     });
 
-    if (!res.ok) throw new Error("Could not fetch video info");
+    if (!res.ok) {
+      const errData = await res.json();
+      throw new Error(errData.error || "Could not fetch video info");
+    }
 
     const data = await res.json();
     renderResult(data);
@@ -135,7 +173,7 @@ async function downloadFile(type, quality, btn) {
   } catch (err) {
     alert("Download Failed: " + err.message);
   } finally {
-    btn.innerText = "Downloaded";
+    btn.innerText = "Download & Merge Complete!";
     setTimeout(() => {
       btn.innerText = originalText;
       btn.classList.remove("downloading");

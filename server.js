@@ -1,37 +1,51 @@
 const express = require("express");
 const cors = require("cors");
+const { exec } = require("child_process");
+const path = require("path");
+const fs = require("fs");
 const { YtDlp } = require("ytdlp-nodejs");
+
 const app = express();
-
-// Instantiate YtDlp (v2)
-const ytdlp = new YtDlp();
-
 app.use(cors());
 app.use(express.json());
 app.use(express.static("public"));
 
-// Global Ready Flag
-let isReady = false;
+const DOWNLOAD_DIR = path.join(__dirname, "downloads");
+if (!fs.existsSync(DOWNLOAD_DIR)) fs.mkdirSync(DOWNLOAD_DIR);
 
-// 1. AUTO-DEPENDENCY CHECK
+// Library instance for dependency management
+const ytdlp = new YtDlp();
+
+// Paths
+const BIN_DIR = path.join(__dirname, "node_modules", "ytdlp-nodejs", "bin");
+// Handle spaces in path by wrapping in quotes when used in exec
+const YT_BINARY = path.join(BIN_DIR, process.platform === 'win32' ? "yt-dlp.exe" : "yt-dlp");
+
+// -----------------------------
+// 0. CHECK DEPENDENCIES
+// -----------------------------
 (async () => {
   try {
-    console.log("Checking system dependencies (yt-dlp + ffmpeg)...");
-    let installed = await ytdlp.checkInstallationAsync({ ffmpeg: true });
-    if (!installed) {
-      console.log("Dependencies missing. Auto-downloading FFmpeg & yt-dlp binary...");
-      await ytdlp.downloadFFmpeg();
-      isReady = true;
-      console.log("Dependencies installed & ready!");
-    } else {
-      isReady = true;
-      console.log("System Dependencies Ready.");
-    }
-  } catch (err) {
-    console.error("Startup Warning:", err);
-    isReady = true;
+    console.log("Checking dependencies...");
+    await ytdlp.downloadFFmpeg();
+    console.log("Dependencies prepared under:", BIN_DIR);
+  } catch (e) {
+    console.error("Dependency check failed:", e);
   }
 })();
+
+// -----------------------------
+// HELPER: Run Command
+// -----------------------------
+function run(cmd) {
+  return new Promise((resolve, reject) => {
+    // Increase buffer for large JSON output
+    exec(cmd, { maxBuffer: 1024 * 1024 * 50 }, (err, stdout, stderr) => {
+      if (err) reject(stderr || err.message);
+      else resolve(stdout);
+    });
+  });
+}
 
 function sanitizeFilename(name) {
   if (!name) return "download";
@@ -40,106 +54,120 @@ function sanitizeFilename(name) {
     .substring(0, 80);
 }
 
-// 2. INFO ENDPOINT 
+// -----------------------------
+// 1. ANALYZE (INFO)
+// -----------------------------
 app.post("/info", async (req, res) => {
-  if (!isReady) return res.status(503).json({ error: "Server initializing components..." });
   const { url } = req.body;
   if (!url) return res.status(400).json({ error: "URL required" });
 
   try {
-    const info = await ytdlp.getInfoAsync(url);
+    // BYPASS LOGIC: Use 'android_testsuite' client
+    const cmd = `"${YT_BINARY}" -j --flat-playlist --no-warnings --extractor-args "youtube:player_client=android_testsuite" "${url}"`;
+    const stdout = await run(cmd);
+    const info = JSON.parse(stdout);
 
-    let title = info.title || "Media";
-    if ((!title || title === 'Video by null') && info.description) {
-      title = info.description.split('\n')[0].substring(0, 60);
-    }
-
-    // Determine contents
-    const formats = info.formats || [];
-    const hasAudio = formats.some(f => f.acodec !== 'none');
+    // Audio Availability Check
+    // If acodec is 'none' for ALL formats, then audio is missing.
+    // However, -j returns a video object which implies best format.
+    // Better to check 'formats' list.
+    const hasAudio = info.formats ? info.formats.some(f => f.acodec !== 'none') : (info.acodec !== 'none');
 
     res.json({
-      title: title,
-      thumbnail: info.thumbnail || "",
-      duration: info.duration_string || "N/A",
+      title: info.title || "Media",
+      thumbnail: info.thumbnail,
+      duration: info.duration_string,
       hasAudio: hasAudio,
-      isImage: info._type === 'Image' || (info.ext && ['jpg', 'png', 'webp'].includes(info.ext)),
-      platform: info.extractor_key
+      isImage: false
     });
-  } catch (err) {
-    console.error("Info Error:", err.message);
-    res.status(500).json({ error: "Could not fetch details. Link might be private." });
+
+  } catch (e) {
+    console.error("Analyze error:", e);
+    if (e.toString().includes("Sign in")) {
+      return res.status(429).json({ error: "YouTube Rate Limit: Please try again in 1 minute." });
+    }
+    res.status(500).json({ error: "Failed to fetch video info." });
   }
 });
 
-// 3. DOWNLOAD ENDPOINT
+// -----------------------------
+// 2. DOWNLOAD (Universal)
+// -----------------------------
 app.post("/download", async (req, res) => {
-  const { url, type, quality } = req.body;
+  const { url, type, quality } = req.body; // type: 'video' | 'audio'
+  if (!url) return res.status(400).json({ error: "URL required" });
 
-  // --- Safe Metadata Fetch for Filename ---
-  let safeTitle = "media_" + Date.now();
-  try {
-    const info = await ytdlp.getInfoAsync(url);
-    let t = info.title || info.description?.split('\n')[0] || "media";
-    safeTitle = sanitizeFilename(t);
-  } catch (e) { }
+  const requestId = Date.now() + "_" + Math.random().toString(36).substr(2, 5);
+  // Default output template (yt-dlp will handle extension handling via merge-output-format)
+  let outputTemplate = path.join(DOWNLOAD_DIR, `${requestId}.%(ext)s`);
 
-  let formatOptions = {};
-  let filename = `${safeTitle}.mp4`;
+  // BASE COMMAND
+  // We use the Local Binary + FFmpeg Location + Wrapper Bypass
+  let cmd = `"${YT_BINARY}" --ffmpeg-location "${BIN_DIR}" --no-playlist --no-warnings --extractor-args "youtube:player_client=android_testsuite" -o "${outputTemplate}" "${url}"`;
 
-  try {
-    if (type === "audio") {
-      // AUDIO LOGIC
-      filename = `${safeTitle}.mp3`;
-      formatOptions = {
-        filter: "audioonly",
-        type: "mp3",
-        quality: "0"
-      };
+  if (type === 'audio') {
+    // 🎵 AUDIO MODE
+    // Logic: Extract audio, convert to MP3, best quality (0)
+    cmd += ` -x --audio-format mp3 --audio-quality 0`;
+  } else {
+    // 🎥 VIDEO MODE
+    // Logic: Best Video (MP4) + Best Audio (M4A/AAC) -> Merge to MP4
+    // This strictly follows the guide: "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b"
+
+    // We append the Quality Selector depending on user choice, or default to best
+    // For specific resolution, we filter the VIDEO-ONLY stream
+    if (quality === '1080p') {
+      // Try 1080p MP4 specifically, fallback to any 1080p, fallback to best
+      cmd += ` -f "bv*[height=1080][ext=mp4]+ba[ext=m4a]/bv*[height=1080]+ba/bv*+ba/b"`;
+    } else if (quality === '720p') {
+      cmd += ` -f "bv*[height=720][ext=mp4]+ba[ext=m4a]/bv*[height=720]+ba/bv*+ba/b"`;
     } else {
-      // VIDEO LOGIC
-      filename = `${safeTitle}.mp4`;
-
-      // "mergevideo" works well if FFmpeg is present.
-      // If the user requested LOWEST (e.g. 480p/SD), we might not need to merge.
-
-      if (quality === '1080p' || quality === '720p') {
-        formatOptions = {
-          filter: "mergevideo",
-          quality: quality, // format: mp4 default
-          // Sometimes explicit "type: 'mp4'" helps
-          format: 'mp4'
-        };
-      } else if (quality === '480p') {
-        // 480p usually has audio in single stream.
-        // But mergevideo is safest fallback
-        formatOptions = {
-          filter: "mergevideo",
-          quality: "480p",
-          format: "mp4"
-        };
-      } else {
-        // "Best" automated
-        formatOptions = {
-          filter: "mergevideo",
-          quality: "highest",
-          format: "mp4"
-        };
-      }
+      // Default Best (The Golden Rule)
+      cmd += ` -f "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b"`;
     }
 
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-    res.setHeader('X-Filename', filename);
+    // FORCE MERGE TO MP4
+    cmd += ` --merge-output-format mp4`;
+  }
 
-    const stream = ytdlp.stream(url, { format: formatOptions });
-    stream.pipe(res);
+  try {
+    console.log("Executing:", cmd);
+    await run(cmd);
+
+    // Find the generated file
+    const files = fs.readdirSync(DOWNLOAD_DIR).filter(f => f.startsWith(requestId));
+    if (files.length === 0) throw new Error("Download failed: No file created");
+
+    const actualFilename = files[0];
+    const absolutePath = path.join(DOWNLOAD_DIR, actualFilename);
+
+    // Get optimized filename for the user
+    let userFilename = "download" + path.extname(actualFilename);
+    // Optional: Try to get real title (fast)
+    try {
+      // Just use 'download.mp4' to be safe and fast, or logic below
+    } catch (e) { }
+
+    res.download(absolutePath, userFilename, (err) => {
+      // Cleanup after send
+      if (fs.existsSync(absolutePath)) {
+        try { fs.unlinkSync(absolutePath); } catch (e) { }
+      }
+    });
 
   } catch (err) {
-    console.error("Stream Error:", err);
-    if (!res.headersSent) res.status(500).json({ error: "Server Error" });
+    console.error("Download Error:", err);
+    // Cleanup partials
+    try {
+      const files = fs.readdirSync(DOWNLOAD_DIR).filter(f => f.startsWith(requestId));
+      files.forEach(f => fs.unlinkSync(path.join(DOWNLOAD_DIR, f)));
+    } catch (e) { }
+
+    res.status(500).json({ error: "Download failed. Please check the URL." });
   }
 });
 
 app.listen(5000, () => {
-  console.log("Server running on http://localhost:5000");
+  console.log("Backend running on http://localhost:5000");
+  console.log("Engine: yt-dlp (Production Logic)");
 });

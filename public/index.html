@@ -4,104 +4,237 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Universal Downloader | Y2Mate Style</title>
+  <title>Universal Downloader | Fast, Free & Secure</title>
+
+  <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Poppins:wght@500;600;700&display=swap"
+    rel="stylesheet">
+
+  <!-- Icons -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+  <!-- CSS -->
   <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" href="favicon.png">
 </head>
 
-<body>
+<body class="dark">
 
-  <div class="background-animation"></div>
-
-  <main class="card" id="mainCard">
-    <!-- STEP 1: INPUT -->
-    <div class="header">
-      <div class="logo-group">
-        <i class="fa-brands fa-youtube logo-icon" style="color: #ff0000;"></i>
-        <i class="fa-brands fa-instagram logo-icon" style="color: #E1306C; margin-left:15px;"></i>
+  <!-- 1. Header -->
+  <header class="site-header">
+    <div class="container header-content">
+      <div class="logo">
+        <div class="logo-icon">
+          <i class="fa-solid fa-cloud-arrow-down"></i>
+        </div>
+        <span>UniDownloader</span>
       </div>
-      <h1>Universal Downloader</h1>
-      <p>Download YouTube & Instagram videos in HD with Audio.</p>
+      <nav class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#faq">FAQ</a>
+        <button class="theme-toggle"><i class="fa-solid fa-sun"></i></button>
+      </nav>
     </div>
+  </header>
 
-    <div class="input-section" id="inputSection">
-      <div class="input-group">
-        <i class="fa-solid fa-link input-icon"></i>
-        <input type="text" id="ytUrl" placeholder="Paste link here..." autocomplete="off">
-        <button onclick="fetchInfo()" id="startBtn">
-          Start <i class="fa-solid fa-arrow-right"></i>
-        </button>
+  <!-- 2. Hero Section -->
+  <section class="hero-section">
+    <div class="container hero-container">
+      <div class="hero-text">
+        <h1>Download Videos Instantly</h1>
+        <p class="subtitle">Fast • Free • No Login • HD Quality</p>
       </div>
-      <div id="status-message"></div>
+
+      <!-- Input Area -->
+      <div class="downloader-card" id="inputSection">
+        <div class="platform-tabs">
+          <button class="p-tab active"><i class="fa-brands fa-youtube"></i> YouTube</button>
+          <button class="p-tab"><i class="fa-brands fa-instagram"></i> Instagram</button>
+          <button class="p-tab"><i class="fa-solid fa-video"></i> Shorts/Reels</button>
+        </div>
+
+        <div class="input-wrapper">
+          <div class="input-box">
+            <i class="fa-solid fa-link input-icon"></i>
+            <input type="text" id="ytUrl" placeholder="Paste video URL here..." autocomplete="off">
+            <button id="startBtn" onclick="fetchInfo()">
+              Download <i class="fa-solid fa-arrow-right"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="status-message" class="status-msg"></div>
+      </div>
+
+      <!-- 3/4. Result Section (Hidden initially) -->
+      <div class="result-card hidden" id="resultSection">
+        <div class="media-preview">
+          <img id="thumbImg" src="" alt="Thumbnail">
+          <div class="media-details">
+            <h3 id="videoTitle">Video Title</h3>
+            <p id="videoDuration">Duration: --:--</p>
+            <div id="audioStatus" class="tag warning hidden">
+              <i class="fa-solid fa-volume-xmark"></i> No Audio Source
+            </div>
+            <button class="btn-text" onclick="resetUI()">Download Another</button>
+          </div>
+        </div>
+
+        <div class="format-options">
+          <div class="tabs" id="tabsContainer">
+            <button class="tab active" onclick="switchTab('video')">Video</button>
+            <button class="tab" onclick="switchTab('audio')">Audio</button>
+          </div>
+
+          <!-- Video Formats -->
+          <div id="videoList" class="format-list">
+            <div class="format-row">
+              <div class="fmt-info">
+                <span class="fmt-badge hd">HD</span>
+                <span class="fmt-name">1080p + Audio</span>
+                <span class="fmt-ext">.mp4</span>
+              </div>
+              <button class="btn-download" onclick="downloadFile('video', '1080p', this)">Download</button>
+            </div>
+            <div class="format-row">
+              <div class="fmt-info">
+                <span class="fmt-badge hd">HD</span>
+                <span class="fmt-name">720p (Popular)</span>
+                <span class="fmt-ext">.mp4</span>
+              </div>
+              <button class="btn-download" onclick="downloadFile('video', '720p', this)">Download</button>
+            </div>
+            <div class="format-row">
+              <div class="fmt-info">
+                <span class="fmt-badge">SD</span>
+                <span class="fmt-name">480p</span>
+                <span class="fmt-ext">.mp4</span>
+              </div>
+              <button class="btn-download" onclick="downloadFile('video', '480p', this)">Download</button>
+            </div>
+          </div>
+
+          <!-- Audio Formats -->
+          <div id="audioList" class="format-list hidden">
+            <div class="format-row" id="mp3Option">
+              <div class="fmt-info">
+                <span class="fmt-badge audio"><i class="fa-solid fa-music"></i></span>
+                <span class="fmt-name">High Quality MP3</span>
+                <span class="fmt-ext">.mp3</span>
+              </div>
+              <button class="btn-download" onclick="downloadFile('audio', 'best', this)">Download</button>
+            </div>
+            <div id="noAudioMsg" class="fmt-msg hidden">Audio not available.</div>
+          </div>
+
+          <div id="imageMsg" class="fmt-msg hidden">Image downloading coming soon.</div>
+        </div>
+      </div>
+
     </div>
+  </section>
 
-    <!-- STEP 2: RESULTS (Hidden initially) -->
-    <div class="result-section hidden" id="resultSection">
-      <div class="video-info">
-        <img id="thumbImg" src="" alt="Thumbnail">
-        <div class="meta">
-          <h3 id="videoTitle">Video Title</h3>
-          <p id="videoDuration">Duration</p>
-          <div id="audioStatus" class="audio-badge hidden">
-            <i class="fa-solid fa-volume-xmark"></i> No Audio Detected
-          </div>
-          <button class="retry-btn" onclick="resetUI()">Download Another</button>
-        </div>
+  <!-- 5. Features Section -->
+  <section class="features-section" id="features">
+    <div class="container">
+      <div class="section-header">
+        <h2>Why Use UniDownloader?</h2>
+        <p>The best tool for saving your favorite moments.</p>
       </div>
-
-      <div class="tabs" id="tabsContainer">
-        <div class="tab active" onclick="switchTab('video')">Video</div>
-        <div class="tab" onclick="switchTab('audio')">Audio</div>
-      </div>
-
-      <div class="download-list" id="videoList">
-        <!-- Video Options -->
-        <div class="dl-row">
-          <div class="quality-tag">
-            <span class="q-badge hd">HD</span>
-            1080p (.mp4)
-          </div>
-          <button onclick="downloadFile('video', '1080p', this)">Download</button>
+      <div class="features-grid">
+        <div class="feature-card">
+          <div class="f-icon"><i class="fa-solid fa-bolt"></i></div>
+          <h3>Lightning Fast</h3>
+          <p>Optimized servers ensure your downloads start instantly.</p>
         </div>
-        <div class="dl-row">
-          <div class="quality-tag">
-            <span class="q-badge hd">HD</span>
-            720p (.mp4)
-          </div>
-          <button onclick="downloadFile('video', '720p', this)">Download</button>
+        <div class="feature-card">
+          <div class="f-icon"><i class="fa-solid fa-shield-halved"></i></div>
+          <h3>Safe & Secure</h3>
+          <p>No data retention. SSL secured. Virus-free downloads.</p>
         </div>
-        <div class="dl-row">
-          <div class="quality-tag">SD</div>
-          480p (.mp4)
-          <button onclick="downloadFile('video', '480p', this)">Download</button>
+        <div class="feature-card">
+          <div class="f-icon"><i class="fa-solid fa-gem"></i></div>
+          <h3>HD Quality</h3>
+          <p>Support for 1080p, 2K, and 4K resolution videos.</p>
         </div>
-      </div>
-
-      <div class="download-list hidden" id="audioList">
-        <!-- Audio Options -->
-        <div class="dl-row" id="mp3Option">
-          <div class="quality-tag">
-            <i class="fa-solid fa-music"></i>
-            MP3 (High Quality)
-          </div>
-          <button onclick="downloadFile('audio', 'best', this)">Download</button>
+        <div class="feature-card">
+          <div class="f-icon"><i class="fa-solid fa-ban"></i></div>
+          <h3>No Ads</h3>
+          <p>Clean experience without annoying popups or redirects.</p>
         </div>
-        <div id="noAudioMsg" class="error-msg hidden">
-          Audio extraction not available for this content.
-        </div>
-      </div>
-
-      <div id="imageMsg" class="hidden" style="text-align:center; padding:20px;">
-        <p>Post detected. Image downloading coming soon.</p>
       </div>
     </div>
-  </main>
+  </section>
 
-  <footer class="watermark">
-    <a href="https://prakharcodes.netlify.app" target="_blank">prakhar.dev</a>
+  <!-- 6. How It Works -->
+  <section class="steps-section">
+    <div class="container">
+      <div class="section-header">
+        <h2>How It Works</h2>
+      </div>
+      <div class="steps-grid">
+        <div class="step">
+          <div class="step-num">1</div>
+          <p>Paste the URL</p>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <p>Select Quality</p>
+        </div>
+        <div class="step-line"></div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <p>Download</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 8. FAQ -->
+  <section class="faq-section" id="faq">
+    <div class="container">
+      <div class="section-header">
+        <h2>Frequently Asked Questions</h2>
+      </div>
+
+      <div class="faq-grid">
+        <div class="faq-item">
+          <h4>Is this service free?</h4>
+          <p>Yes, UniDownloader is 100% free to use for personal and educational purposes.</p>
+        </div>
+        <div class="faq-item">
+          <h4>Does it work on Mobile?</h4>
+          <p>Absolutely. Our site is mobile-optimized for iOS and Android browsers.</p>
+        </div>
+        <div class="faq-item">
+          <h4>Where are files saved?</h4>
+          <p>Files are saved to your device's default "Downloads" folder.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 9. Footer -->
+  <footer class="site-footer">
+    <div class="container footer-content">
+      <div class="footer-brand">
+        <span>UniDownloader</span>
+        <p>&copy; 2024. All rights reserved.</p>
+      </div>
+      <div class="footer-links">
+        <a href="#">Privacy Policy</a>
+        <a href="#">Terms of Service</a>
+        <a href="https://prakharcodes.netlify.app" target="_blank">Contact Developer</a>
+      </div>
+    </div>
+    <div class="developer-credit">
+      <p>Designed & Developed with ❤️ by <a href="https://prakharcodes.netlify.app/" target="_blank">prakhar.dev</a>
+      </p>
+    </div>
   </footer>
 
   <script src="script.js"></script>

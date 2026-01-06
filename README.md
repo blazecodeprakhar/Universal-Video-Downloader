@@ -3,7 +3,7 @@
 A powerful, production-ready video downloader for **YouTube (Video, Shorts, Music)** and **Instagram (Reels, Posts)**.
 Built with **Node.js**, **Express**, and **yt-dlp**, featuring a modern, fully responsive UI.
 
-![Project Preview](https://via.placeholder.com/800x400.png?text=Universal+Downloader+Preview)
+![Project Preview](public/preview.png)
 
 ## ✨ Features
 
